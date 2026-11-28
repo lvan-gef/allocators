@@ -23,15 +23,6 @@ typedef struct {
     arena_block *current;
 } arena;
 
-typedef struct {
-    arena_block *block;
-    uint64_t pos;
-} arena_mark;
-
-#ifndef ARENA_SIZE
-#define ARENA_SIZE UINT64_C(4096)
-#endif // !ARENA_SIZE
-
 static arena_block *new_block_(uint64_t cap);
 static bool is_power_of_two_(uintptr_t x);
 
@@ -86,15 +77,6 @@ void arena_set_auto_align(arena *arena, uint64_t align) {
     }
 }
 
-arena_mark arena_marker(arena *arena) {
-    assert(arena && "arena can not be NULL");
-
-    arena_mark mark = {.block = arena->current, .pos = arena->current->pos};
-    assert(mark.block && "arena block can not be NULL");
-
-    return mark;
-}
-
 void *arena_push_no_zero(arena *arena, uint64_t size) {
     assert(arena && "arena can not be NULL");
     assert(size > 0 && "size must be > 0");
@@ -106,11 +88,9 @@ void *arena_push_no_zero(arena *arena, uint64_t size) {
         align_pos += size - modulo;
     }
 
-    if (arena->align > 0) {
+    if (arena->align) {
         uint64_t remainder = align_pos % arena->align;
-        if (remainder) {
-            align_pos += arena->align - remainder;
-        }
+        align_pos += arena->align - remainder;
     }
 
     if (align_pos + size > arena->current->cap) {
@@ -138,7 +118,7 @@ void *arena_push_no_zero(arena *arena, uint64_t size) {
     return ptr;
 }
 
-void *ArenaPush(arena *arena, uint64_t size) {
+void *arena_push(arena *arena, uint64_t size) {
     assert(arena && "arena can not be NULL");
     assert(size > 0 && "size must be > 0");
 
@@ -151,18 +131,7 @@ void *ArenaPush(arena *arena, uint64_t size) {
     return ptr;
 }
 
-void arena_pop_to_mark(arena *arena, arena_mark mark) {
-    assert(arena && "arena can not be NULL");
-    assert(arena->current && "arena->current can not be NULL");
-    assert(arena->current == mark.block && "arena is in a different block then mark");
-
-    arena_block *block = arena->current;
-
-    block->pos = mark.pos;
-    arena->current = block;
-}
-
-void ArenaClear(arena *arena) {
+void arena_clear(arena *arena) {
     assert(arena && "arena can not be NULL");
 
     arena_block *block = arena->first->next;
