@@ -52,8 +52,6 @@ void arena_release(t_arena *arena) {
         free(block);
         block = next;
     }
-
-    free(arena);
 }
 
 void arena_set_auto_align(t_arena *arena, size_t align) {
