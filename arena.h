@@ -27,18 +27,12 @@ typedef struct {
 static arena_block *new_block_(size_t cap);
 static bool is_power_of_two_(size_t x);
 
-t_arena *arena_alloc(size_t cap) {
+bool arena_alloc(t_arena *arena, size_t cap) {
     assert(cap > 0 && "cap must be > 0");
 
     arena_block *block = new_block_(cap);
     if (!block) {
-        return NULL;
-    }
-
-    t_arena *arena = malloc(sizeof(*arena));
-    if (!arena) {
-        free(block);
-        return NULL;
+        return false;
     }
 
     arena->first = block;
@@ -46,7 +40,7 @@ t_arena *arena_alloc(size_t cap) {
     arena->align = 0;
     arena->block_size = cap;
 
-    return arena;
+    return true;
 }
 
 void arena_release(t_arena *arena) {
