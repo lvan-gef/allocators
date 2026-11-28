@@ -4,29 +4,30 @@
 #ifdef C_ARENA_IMPLEMENTATION
 #include <assert.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
 typedef struct arena_block arena_block;
 struct arena_block {
-    uint64_t pos;
-    uint64_t cap;
+    size_t pos;
+    size_t cap;
     arena_block *next;
     arena_block *prev;
 };
 
 typedef struct {
-    uint64_t align;
-    uint64_t block_size;
+    size_t align;
+    size_t block_size;
     arena_block *first;
     arena_block *current;
-} arena;
+} t_arena;
 
-static arena_block *new_block_(uint64_t cap);
-static bool is_power_of_two_(uintptr_t x);
+static arena_block *new_block_(size_t cap);
+static bool is_power_of_two_(size_t x);
 
-arena *arena_alloc(uint64_t cap) {
+t_arena *arena_alloc(size_t cap) {
     assert(cap > 0 && "cap must be > 0");
 
     arena_block *block = new_block_(cap);
@@ -34,7 +35,7 @@ arena *arena_alloc(uint64_t cap) {
         return NULL;
     }
 
-    arena *arena = malloc(sizeof(*arena));
+    t_arena *arena = malloc(sizeof(*arena));
     if (!arena) {
         free(block);
         return NULL;
@@ -48,11 +49,10 @@ arena *arena_alloc(uint64_t cap) {
     return arena;
 }
 
-void arena_release(arena *arena) {
+void arena_release(t_arena *arena) {
     assert(arena && "arena can not be NULL");
 
     arena_block *block = arena->first;
-
     while (block) {
         arena_block *next = block->next;
         free(block);
@@ -62,7 +62,7 @@ void arena_release(arena *arena) {
     free(arena);
 }
 
-void arena_set_auto_align(arena *arena, uint64_t align) {
+void arena_set_auto_align(t_arena *arena, size_t align) {
     assert(arena && "arena can not be NULL");
 
     if (!align) {
@@ -70,31 +70,25 @@ void arena_set_auto_align(arena *arena, uint64_t align) {
         return;
     }
 
-    assert(is_power_of_two_((uintptr_t)align) && "align must be a power of 2");
+    assert(is_power_of_two_(align) && "align must be a power of 2");
     arena->align = align;
     if (align > arena->block_size) {
         arena->block_size = align;
     }
 }
 
-void *arena_push_no_zero(arena *arena, uint64_t size) {
+void *arena_push_no_zero(t_arena *arena, size_t size) {
     assert(arena && "arena can not be NULL");
     assert(size > 0 && "size must be > 0");
 
-    uint64_t align_pos = arena->current->pos;
-
-    uint64_t modulo = align_pos & (size - 1);
-    if (modulo) {
-        align_pos += size - modulo;
-    }
-
+    size_t align_pos = arena->current->pos;
     if (arena->align) {
-        uint64_t remainder = align_pos % arena->align;
-        align_pos += arena->align - remainder;
+        align_pos = (align_pos + arena->align - 1) & ~(arena->align - 1);
     }
 
-    if (align_pos + size > arena->current->cap) {
-        uint64_t cap = arena->block_size;
+    if (align_pos > arena->current->cap ||
+        size > arena->current->cap - align_pos) {
+        size_t cap = arena->block_size;
         if (size > cap) {
             cap = size;
         }
@@ -113,12 +107,10 @@ void *arena_push_no_zero(arena *arena, uint64_t size) {
     unsigned char *base = (unsigned char *)(arena->current + 1);
     void *ptr = base + align_pos;
     arena->current->pos = align_pos + size;
-
-    assert(ptr && "ptr can not be NULL");
     return ptr;
 }
 
-void *arena_push(arena *arena, uint64_t size) {
+void *arena_push(t_arena *arena, size_t size) {
     assert(arena && "arena can not be NULL");
     assert(size > 0 && "size must be > 0");
 
@@ -131,7 +123,7 @@ void *arena_push(arena *arena, uint64_t size) {
     return ptr;
 }
 
-void arena_clear(arena *arena) {
+void arena_clear(t_arena *arena) {
     assert(arena && "arena can not be NULL");
 
     arena_block *block = arena->first->next;
@@ -147,12 +139,16 @@ void arena_clear(arena *arena) {
     arena->current = arena->first;
 }
 
-static bool is_power_of_two_(uintptr_t x) {
-	return (x & (x - 1)) == 0;
+static bool is_power_of_two_(size_t x) {
+    return (x & (x - 1)) == 0;
 }
 
-static arena_block *new_block_(uint64_t cap) {
+static arena_block *new_block_(size_t cap) {
     assert(cap > 0 && "cap must be > 0");
+
+    if (cap > SIZE_MAX - sizeof(arena_block)) {
+        return NULL;
+    }
 
     arena_block *block = malloc(sizeof(*block) + cap);
     if (!block) {
